@@ -1,117 +1,150 @@
-import { useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { extractHashtags } from "../utils/hashtag.js";
+import { useState, useEffect } from "react";
+import api from "../utils/api";
+import { getDummyThreads, saveDummyThreads } from "../utils/helpers";
+import InputForm from "../components/InputForm";
+import PostCard from "../components/PostCard";
 
-const DashboardPage = ({ onLogout }) => {
-  const navigate = useNavigate();
-  const [content, setContent] = useState("");
-  const [image, setImage] = useState(null);
-  const [file, setFile] = useState(null);
-  
+/**
+ * Halaman DashboardUtama (Timeline)
+ * Menampilkan dan mengelola postingan baru (Threads).
+ * Termasuk sistem filter menggunakan keyword pencarian.
+ */
+const DashboardPage = ({ user }) => {
+  const [threads, setThreads] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [filterKeyword, setFilterKeyword] = useState("");
 
-  const handleLogout = () => {
-    console.log("Klik Logout")
-
-    onLogout(); // hapus user dari App
-    navigate("/"); // balik ke login
+  const loadThreads = async () => {
+    try {
+      // Tunggu API nyata
+      const res = await api.get("/api/threads");
+      // Asumsi res.data.data adalah array of threads
+      if(Array.isArray(res.data?.data)) {
+        setThreads(res.data.data);
+      } else if (Array.isArray(res.data)){
+        setThreads(res.data);
+      }
+    } catch (err) {
+      console.warn("API Gagal, fallback ke dummy data");
+      setThreads(getDummyThreads());
+    }
   };
 
-  const user = JSON.parse(localStorage.getItem("user"));
+  useEffect(() => {
+    loadThreads();
+  }, []);
 
-  const dummyThreads = [
-  {
-    id: 1,
-    content: "Halo ini thread pertama 🔥",
-    user: { username: "ihsan" },
-  },
-  {
-    id: 2,
-    content: "Belajar React itu seru 😎",
-    user: { username: "budi" },
-  },
-    ];
-  
-  const handleCreatePost = async () => {
-  if (!content && !image && !file) {
-    alert("Post tidak boleh kosong!");
-    return;
-  }
+  const handleCreatePost = async (formData) => {
+    setLoading(true);
+    try {
+      const payload = new FormData();
+      payload.append("content", formData.content);
+      
+      if (formData.images && formData.images.length > 0) {
+        // API documentation states multiple images via array
+        Array.from(formData.images).forEach(file => {
+          payload.append("images", file);
+        });
+      }
+      
+      if (formData.otherFile) {
+        // Wrap document file into same form-data as requested
+        payload.append("file", formData.otherFile); 
+      }
 
-  try {
-    const formData = new FormData();
-    formData.append("content", content);
+      await api.post("/api/threads", payload);
+      alert("Postingan berhasil dibuat!");
+      loadThreads();
+    } catch (err) {
+      console.warn("Fallback creation...");
+      
+      // Proses Fallback Dummy Creation
+      const newThread = {
+        id: "dummy-t-" + Date.now(),
+        content: formData.content,
+        user: user,
+        createdAt: new Date().toISOString(),
+        replies: [],
+        images: formData.images ? Array.from(formData.images).map(f => URL.createObjectURL(f)) : [],
+        files: formData.otherFile ? [{ name: formData.otherFile.name, url: URL.createObjectURL(formData.otherFile) }] : []
+      };
+      
+      const current = getDummyThreads();
+      const updated = [newThread, ...current];
+      saveDummyThreads(updated);
+      setThreads(updated);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    if (image) formData.append("images", image);
-    if (file) formData.append("file", file);
+  const handleDeletePost = async (id) => {
+    try {
+      await api.delete(`/api/threads/${id}`);
+      loadThreads();
+    } catch (err) {
+      const current = getDummyThreads().filter(t => t.id !== id);
+      saveDummyThreads(current);
+      setThreads(current);
+    }
+  };
 
-    // 🔥 coba kirim ke backend
-    // await api.post("/api/threads", formData);
+  const handleEditPost = async (id, newContent) => {
+    try {
+      await api.patch(`/api/threads/${id}`, { content: newContent });
+      loadThreads();
+    } catch (err) {
+      const current = getDummyThreads().map(t => t.id === id ? { ...t, content: newContent } : t);
+      saveDummyThreads(current);
+      setThreads(current);
+    }
+  };
 
-    console.log("POST KE BACKEND:", content, image, file);
+  // 1. Urutkan dari yang terbaru (Newest First)
+  const sortedThreads = [...threads].sort((a, b) => {
+    return new Date(b.createdAt) - new Date(a.createdAt);
+  });
 
-    alert("Post berhasil!");
-
-  } catch (err) {
-    console.log("Backend offline, pakai dummy");
-
-    alert("Post (dummy) berhasil!");
-  }
-};
+  // 2. Filter dengan Keyword / Hashtag
+  const filteredThreads = sortedThreads.filter(t => 
+    t.content?.toLowerCase().includes(filterKeyword.toLowerCase())
+  );
 
   return (
-    <div style={{ textAlign: "center" }}>
-      <h2>Dashboard</h2>
-      <button onClick={handleLogout}>Logout</button>
+    <>
+      <div style={{ marginBottom: "20px" }}>
+        <InputForm onSubmit={handleCreatePost} isLoading={loading} />
+      </div>
 
-      <div style={{ marginTop: "20px" }}>
-  <h3>Buat Post</h3>
+      <div className="card glass filter-section" style={{ padding: "12px", marginBottom: "20px" }}>
+        <input 
+          type="text" 
+          placeholder="🔍 Cari hashtag... (contoh: #react)" 
+          value={filterKeyword}
+          onChange={(e) => setFilterKeyword(e.target.value)}
+          style={{ width: "100%", padding: "10px" }}
+        />
+      </div>
 
-  <textarea
-    placeholder="Apa yang sedang kamu pikirkan?"
-    value={content}
-    maxLength={250}
-    onChange={(e) => setContent(e.target.value)}
-    style={{ width: "100%", height: "80px" }}
-  />
-
-  <p>{content.length}/250</p>
-
-  <input
-    type="file"
-    accept="image/*"
-    onChange={(e) => setImage(e.target.files[0])}
-  />
-
-  <br /><br />
-
-  <input
-    type="file"
-    onChange={(e) => setFile(e.target.files[0])}
-  />
-
-  <br /><br />
-
-  <button onClick={handleCreatePost}>Post</button>
-    </div>
-
-      <div style={{ marginTop: "20px" }}>
-      {dummyThreads.map((thread) => (
-        <div
-          key={thread.id}
-          style={{
-            border: "1px solid #ccc",
-            padding: "10px",
-            marginBottom: "10px",
-          }}
-        >
-          <h4>@{thread.user.username}</h4>
-          <p>{thread.content}</p>
-        </div>
-      ))}
-    </div>
-    </div>
-
-    
+      <div className="threads-feed">
+        {filteredThreads.length === 0 ? (
+          <p style={{ textAlign: "center", color: "var(--text-300)", padding: "20px" }}>
+            Tidak ada postingan yang ditemukan.
+          </p>
+        ) : (
+          filteredThreads.map(thread => (
+            <PostCard 
+              key={thread.id} 
+              thread={thread} 
+              currentUser={user} 
+              onDelete={handleDeletePost}
+              onEdit={handleEditPost}
+              onHashtagClick={(hashtag) => setFilterKeyword(hashtag)}
+            />
+          ))
+        )}
+      </div>
+    </>
   );
 };
 

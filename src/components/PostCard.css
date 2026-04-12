@@ -1,0 +1,197 @@
+.post-card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+.post-card.linkable {
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.post-card.linkable:active {
+  transform: scale(0.99);
+}
+
+.post-header-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.post-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.post-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.post-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.post-author {
+  font-weight: 700;
+  color: var(--text-100);
+}
+
+.post-time {
+  font-size: 0.8rem;
+  color: var(--text-300);
+}
+
+.post-options-wrapper {
+  position: relative;
+}
+
+.post-options-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-300);
+  font-size: 1.2rem;
+  padding: 4px 8px;
+}
+
+.post-options-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.post-options-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  z-index: 10;
+  overflow: hidden;
+}
+
+.post-options-dropdown button {
+  border-radius: 0;
+  text-align: left;
+  padding: 10px 16px;
+  background: transparent;
+  color: var(--text-200);
+}
+
+.post-options-dropdown button:hover {
+  background: var(--card-bg);
+  color: var(--text-100);
+}
+
+.post-content-area {
+  margin-left: 56px; /* indent to match text to right of avatar */
+}
+
+@media (max-width: 600px) {
+  .post-content-area {
+    margin-left: 0;
+  }
+}
+
+.post-text {
+  font-size: 1.05rem;
+  margin-bottom: 12px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.post-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.post-image {
+  max-width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+}
+
+.post-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.post-file-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px;
+  background: rgba(29, 155, 240, 0.1);
+  border-radius: 8px;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.post-file-link:hover {
+  background: rgba(29, 155, 240, 0.2);
+  text-decoration: none;
+}
+
+.post-footer {
+  display: flex;
+  gap: 32px;
+  margin-left: 56px;
+  margin-top: 12px;
+}
+
+.interaction-item {
+  color: var(--text-300);
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.like-btn {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 1rem;
+  padding: 4px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.like-btn:hover {
+  background: rgba(244, 33, 46, 0.1);
+  color: var(--danger);
+  border-radius: 8px;
+}
+
+.like-btn.liked {
+  color: var(--danger);
+}
+
+.edit-mode {
+  background: var(--bg-color);
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+}
+
+.edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  justify-content: flex-end;
+}
