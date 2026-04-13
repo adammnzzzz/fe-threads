@@ -1,156 +1,209 @@
 import { useState, useEffect } from "react";
+import { useParams } from "react-router-dom";
+import { Camera } from "lucide-react";
 import api from "../utils/api";
-import { getDummyThreads, saveDummyThreads } from "../utils/helpers";
 import PostCard from "../components/PostCard";
-import "./ProfilePage.css";
 
-/**
- * Halaman Profil
- * Memungkinkan user mengganti avatar, mengatur bio, dan melihat jejak postingan miliknya sendiri.
- */
-const ProfilePage = ({ user, setUser }) => {
-  const [profileData, setProfileData] = useState({ bio: user.bio || "" });
-  const [avatarObj, setAvatarObj] = useState(null);
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [myThreads, setMyThreads] = useState([]);
+const ProfilePage = () => {
+  const { id } = useParams();
+  const [profile, setProfile] = useState(null);
+  const [threads, setThreads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editData, setEditData] = useState({ bio: "", avatar: null });
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
+
+  const currentUser = JSON.parse(localStorage.getItem("user"));
+  const isOwnProfile = !id || id === currentUser?.id;
+  const targetId = id || currentUser?.id;
+
+  const fetchProfile = async () => {
+    if (!targetId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.get(`/api/users/${targetId}`);
+      const data = res.data.data;
+      setProfile(data);
+      setThreads(data.threads || []);
+      setEditData({ bio: data.bio || "", avatar: null });
+      setIsFollowing(data.followers?.some(f => f.followerId === currentUser?.id) || false);
+    } catch (err) {
+      console.error("Failed to fetch profile:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    // Ambil postingan yg dimiliki user (fallback = filter list dari helper dummy)
-    // Seharusnya API `GET /api/threads?filter=my` (tapi ndak ada di docs secara eksplisit, kita filter mandiri di FE)
-    const loadMyThreads = async () => {
-      try {
-        const res = await api.get("/api/threads");
-        const list = Array.isArray(res.data?.data) ? res.data.data : (res.data || []);
-        setMyThreads(list.filter(t => t.user?.id === user.id || t.user?.username === user.username));
-      } catch {
-        const list = getDummyThreads();
-        setMyThreads(list.filter(t => t.user?.id === user.id || t.user?.username === user.username));
-      }
-    };
-    loadMyThreads();
-  }, [user]);
+    fetchProfile();
+  }, [id, targetId]);
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
     try {
-      const payload = new FormData();
-      payload.append("bio", profileData.bio);
-      if (avatarObj) {
-        payload.append("avatar", avatarObj);
-      }
-
-      await api.patch("/api/users/update", payload);
-      
-      // refetch user info
-      const userRes = await api.get("/api/users/me");
-      localStorage.setItem("user", JSON.stringify(userRes.data));
-      setUser(userRes.data);
-      
-      setIsEditingProfile(false);
-      alert("Profil berhasil diperbarui!");
+      const formData = new FormData();
+      formData.append("bio", editData.bio);
+      if (editData.avatar) formData.append("avatar", editData.avatar);
+      await api.patch("/api/users/update", formData);
+      setIsEditing(false);
+      fetchProfile();
     } catch (err) {
-      console.warn("Fallback dummy update profile");
-      
-      const newAvatarUrl = avatarObj ? URL.createObjectURL(avatarObj) : user.avatar;
-      const updatedUser = { ...user, bio: profileData.bio, avatar: newAvatarUrl };
-      
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-      setUser(updatedUser);
-      setIsEditingProfile(false);
-      alert("Profil (Dummy) diperbarui!");
+      console.error("Update profile failed:", err);
+      alert("Gagal memperbarui profil.");
     }
   };
 
-  const handleDeletePost = async (id) => {
+  const handleFollow = async () => {
+    if (followLoading) return;
+    setFollowLoading(true);
+    const prev = isFollowing;
+    setIsFollowing(!isFollowing);
     try {
-      await api.delete(`/api/threads/${id}`);
-      setMyThreads(myThreads.filter(t => t.id !== id));
-    } catch (err) {
-      const current = getDummyThreads().filter(t => t.id !== id);
-      saveDummyThreads(current);
-      setMyThreads(myThreads.filter(t => t.id !== id));
+      await api.post(`/api/users/follow/${targetId}`);
+      fetchProfile();
+    } catch {
+      setIsFollowing(prev);
+    } finally {
+      setFollowLoading(false);
     }
   };
 
-  const handleEditPost = async (id, newContent) => {
-    try {
-      await api.patch(`/api/threads/${id}`, { content: newContent });
-      const current = myThreads.map(t => t.id === id ? { ...t, content: newContent } : t);
-      setMyThreads(current);
-    } catch (err) {
-      const allThreads = getDummyThreads().map(t => t.id === id ? { ...t, content: newContent } : t);
-      saveDummyThreads(allThreads);
-      setMyThreads(myThreads.map(t => t.id === id ? { ...t, content: newContent } : t));
-    }
-  };
-
-  const sortedMyThreads = [...myThreads].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt));
+  if (loading) return (
+    <div className="min-h-screen pt-14 flex items-center justify-center bg-gray-100">
+      <div className="w-6 h-6 border-2 border-gray-200 border-t-gray-700 rounded-full animate-spin" />
+    </div>
+  );
 
   return (
-    <div className="profile-wrapper">
-      <div className="profile-header card glass">
-        <div className="profile-info-section">
-          {user.avatar ? (
-            <img src={user.avatar} className="profile-big-avatar" alt="User Avatar" />
-          ) : (
-            <div className="profile-big-avatar text-avatar-big">
-              {user.username?.charAt(0).toUpperCase()}
+    <div className="min-h-screen bg-gray-100 pt-14">
+      <div className="max-w-xl mx-auto">
+        <div className="bg-white border-x border-gray-200 min-h-screen">
+
+          {/* Profile Header */}
+          <div className="px-4 pt-6 pb-4 border-b border-gray-100">
+            <div className="flex justify-between items-start mb-4">
+              <div>
+                <h1 className="text-xl font-semibold text-gray-900">{profile?.username}</h1>
+                <p className="text-sm text-gray-400">@{profile?.username}</p>
+              </div>
+
+              <div className="relative">
+                <div className="w-16 h-16 rounded-full bg-gray-200 border border-gray-200 overflow-hidden flex items-center justify-center text-xl font-bold text-gray-600">
+                  {profile?.avatar ? (
+                    <img src={profile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    profile?.username?.charAt(0).toUpperCase()
+                  )}
+                </div>
+                {isOwnProfile && (
+                  <button
+                    onClick={() => setIsEditing(true)}
+                    className="absolute -bottom-1 -right-1 w-6 h-6 bg-black text-white rounded-full flex items-center justify-center shadow-sm hover:opacity-80 transition-opacity"
+                  >
+                    <Camera size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {profile?.bio && (
+              <p className="text-sm text-gray-700 leading-relaxed mb-3">{profile.bio}</p>
+            )}
+
+            <div className="flex items-center gap-4 text-sm mb-4">
+              <span className="text-gray-500">
+                <span className="font-semibold text-gray-900">{profile?._count?.followers || 0}</span> pengikut
+              </span>
+              <span className="text-gray-500">
+                <span className="font-semibold text-gray-900">{profile?._count?.following || 0}</span> mengikuti
+              </span>
+            </div>
+
+            {isOwnProfile && !isEditing ? (
+              <button
+                onClick={() => setIsEditing(true)}
+                className="w-full py-2 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                Edit profil
+              </button>
+            ) : !isOwnProfile && (
+              <button
+                onClick={handleFollow}
+                disabled={followLoading}
+                className={`w-full py-2 rounded-xl text-sm font-medium transition-all ${
+                  isFollowing
+                    ? "border border-gray-200 text-gray-700 hover:bg-gray-50"
+                    : "bg-black text-white hover:opacity-80"
+                }`}
+              >
+                {isFollowing ? "Mengikuti" : "Ikuti"}
+              </button>
+            )}
+          </div>
+
+          {/* Edit Form */}
+          {isEditing && (
+            <div className="px-4 py-5 border-b border-gray-100 bg-gray-50">
+              <form onSubmit={handleUpdateProfile} className="space-y-3">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Edit Profil</h3>
+                <div>
+                  <label className="block text-xs text-gray-500 font-medium mb-1">Bio</label>
+                  <textarea
+                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-gray-400 transition-all resize-none"
+                    value={editData.bio}
+                    onChange={(e) => setEditData({ ...editData, bio: e.target.value })}
+                    placeholder="Ceritakan tentang diri Anda..."
+                    rows={3}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-500 font-medium mb-1">Foto Profil</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setEditData({ ...editData, avatar: e.target.files[0] })}
+                    className="w-full text-sm text-gray-500 file:bg-gray-100 file:border-none file:text-gray-700 file:text-xs file:font-medium file:px-3 file:py-1.5 file:rounded-lg file:mr-3 file:cursor-pointer"
+                  />
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 bg-black text-white text-sm font-medium rounded-xl hover:opacity-80 active:scale-95 transition-all"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="flex-1 py-2 border border-gray-200 text-sm font-medium text-gray-700 rounded-xl hover:bg-gray-100 transition-all"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
             </div>
           )}
-          
-          <div className="profile-details">
-            <h2>@{user.username}</h2>
-            <p className="profile-bio">{user.bio || "Belum ada bio."}</p>
+
+          {/* Threads */}
+          <div>
+            <div className="px-4 py-3 border-b border-gray-100">
+              <h2 className="text-sm font-semibold text-gray-900">Threads</h2>
+            </div>
+            {threads.length > 0 ? (
+              threads.map((thread) => (
+                <PostCard key={thread.id} thread={thread} />
+              ))
+            ) : (
+              <div className="py-16 text-center">
+                <p className="text-sm text-gray-400">Belum ada postingan.</p>
+              </div>
+            )}
           </div>
         </div>
-
-        <div className="profile-actions-inline">
-            <button className="btn-primary" onClick={() => setIsEditingProfile(!isEditingProfile)}>
-            {isEditingProfile ? "Batal Edit" : "Edit Profil"}
-            </button>
-        </div>
-      </div>
-
-      {isEditingProfile && (
-        <form className="edit-profile-form card glass" onSubmit={handleUpdateProfile}>
-          <h3>Edit Profil</h3>
-          <label className="form-label">Bio (Tentang Anda)</label>
-          <textarea 
-            value={profileData.bio} 
-            onChange={e => setProfileData({ ...profileData, bio: e.target.value })}
-            placeholder="Tuliskan bio unikmu di sini..."
-            rows={3}
-          />
-          
-          <label className="form-label">Foto Profil (Avatar)</label>
-          <input 
-            type="file" 
-            accept="image/*"
-            onChange={e => setAvatarObj(e.target.files[0])}
-          />
-          
-          <div style={{ marginTop: "16px" }}>
-            <button type="submit" className="btn-primary">Simpan Perubahan</button>
-          </div>
-        </form>
-      )}
-
-      <div className="my-threads-section">
-        <h3 className="section-title">Postingan Anda</h3>
-        <div className="divider"></div>
-        {sortedMyThreads.length === 0 ? (
-          <p style={{ textAlign: "center", color: "var(--text-300)" }}>Anda belum membuat postingan.</p>
-        ) : (
-          sortedMyThreads.map(thread => (
-            <PostCard 
-              key={thread.id} 
-              thread={thread} 
-              currentUser={user} 
-              onDelete={handleDeletePost}
-              onEdit={handleEditPost}
-            />
-          ))
-        )}
       </div>
     </div>
   );
